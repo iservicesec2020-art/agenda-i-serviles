@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agende su servicio</title>
+<style>
+  :root{--azul:#0b6e99;--oscuro:#0d2a3a;--fondo:#eef6f9;--borde:#c9dde6;--gris:#5b7380}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;background:var(--fondo);color:var(--oscuro)}
+  header{background:var(--oscuro);color:#fff;padding:24px 16px;text-align:center}
+  header h1{margin:0 0 4px;font-size:1.4rem}
+  header p{margin:0;color:#b9dcea}
+  main{max-width:520px;margin:0 auto;padding:16px}
+  section{background:#fff;border:1px solid var(--borde);border-radius:14px;padding:16px;margin-bottom:14px}
+  h2{font-size:1.05rem;margin:0 0 12px}
+  .mes{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px}
+  .mes strong{display:inline-block}
+  .mes strong::first-letter{text-transform:uppercase}
+  .mes button{width:44px;height:40px;border:1px solid var(--borde);background:#fff;border-radius:8px;font-size:1.3rem;cursor:pointer;color:var(--oscuro)}
+  .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
+  .grid span{font-size:.75rem;color:var(--gris);font-weight:600}
+  .dia{aspect-ratio:1;border:1px solid var(--borde);background:#fff;border-radius:8px;font:inherit;cursor:pointer;color:var(--oscuro);padding:0}
+  .dia:disabled{border-color:transparent;background:#f1f3f4;color:#a9b6bd;cursor:default}
+  .dia.lleno{background:#fdeaea;color:#a33}
+  .elegido,.dia.elegido{background:var(--azul);border-color:var(--azul);color:#fff}
+  .nota{font-size:.8rem;color:var(--gris);margin:10px 0 0}
+  .turnos{display:grid;gap:8px}
+  .turno{border:1px solid var(--borde);background:#fff;border-radius:10px;padding:13px;font:inherit;cursor:pointer;display:flex;justify-content:space-between;color:var(--oscuro)}
+  .turno:disabled{background:#f1f3f4;color:#98a6ad;cursor:default}
+  .turno.elegido{background:var(--azul);color:#fff}
+  label{display:block;font-weight:600;font-size:.9rem;margin:12px 0 4px}
+  input,select,textarea{width:100%;font:inherit;font-size:16px;padding:11px;border:1px solid var(--borde);border-radius:9px;background:#fff;color:var(--oscuro)}
+  textarea{min-height:100px;resize:vertical}
+  .enviar{display:block;width:100%;margin-top:16px;padding:15px;border:0;border-radius:10px;background:var(--azul);color:#fff;font:inherit;font-weight:700;cursor:pointer;text-align:center;text-decoration:none}
+  .enviar:disabled{opacity:.6}
+  .wa{background:#126b3a}
+  #aviso{color:#a11;font-weight:600;margin:12px 0 0}
+  #prueba{background:#fff3cd;padding:10px;text-align:center;font-size:.85rem}
+  .trampa{position:absolute;left:-9999px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="prueba" hidden><strong>VISTA DE PRUEBA.</strong> No envíe este archivo a sus clientes: las reservas no le llegan. Active el enlace de Google.</div>
+<header>
+  <h1 id="negocio">Agende su servicio</h1>
+  <p>Atendemos de lunes a sábado</p>
+</header>
+<main>
+  <p id="cargando">Cargando agenda…</p>
+  <section id="cerrado" hidden>
+    <h2>Agenda cerrada por el momento</h2>
+    <p>No estamos recibiendo reservas en línea. Vuelva más tarde o escríbanos.</p>
+    <a class="enviar wa" id="escribir" target="_blank" rel="noopener">Escribir por WhatsApp</a>
+  </section>
+  <form id="formulario" hidden novalidate>
+    <section>
+      <h2>1. Elija el día</h2>
+      <div class="mes">
+        <button type="button" id="ant" aria-label="Mes anterior">‹</button>
+        <strong id="titulo"></strong>
+        <button type="button" id="sig" aria-label="Mes siguiente">›</button>
+      </div>
+      <div class="grid" id="calendario"></div>
+      <p class="nota">En rojo: días sin cupo. Domingos no atendemos.</p>
+      <p class="nota" id="actualizado"></p>
+    </section>
+    <section>
+      <h2>2. Elija la hora</h2>
+      <p class="nota" id="resumen">Primero elija un día.</p>
+      <div class="turnos" id="turnos"></div>
+    </section>
+    <section>
+      <h2>3. Sus datos</h2>
+      <label for="nombre">Nombre y apellido</label>
+      <input id="nombre" maxlength="80" autocomplete="name">
+      <label for="telefono">Teléfono / WhatsApp</label>
+      <input id="telefono" type="tel" maxlength="20" autocomplete="tel">
+      <label for="direccion">Dirección</label>
+      <input id="direccion" maxlength="200" autocomplete="street-address">
+      <label for="servicio">Servicio</label>
+      <select id="servicio"></select>
+      <label for="detalle">Escriba lo que desea</label>
+      <textarea id="detalle" maxlength="600" placeholder="Ej: tengo 2 aires, uno no enfría y bota agua"></textarea>
+      <input class="trampa" id="web" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p id="aviso" role="alert"></p>
+      <button class="enviar" id="boton">Reservar servicio</button>
+    </section>
+  </form>
+  <section id="listo" hidden>
+    <h2>✅ ¡Reserva registrada!</h2>
+    <p id="confirmacion"></p>
+    <a class="enviar wa" id="whatsapp" target="_blank" rel="noopener">Enviar confirmación por WhatsApp</a>
+    <button type="button" class="enviar" id="otra">Hacer otra reserva</button>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+// Si publica en GitHub, pegue entre las comillas su enlace de Google (termina en /exec).
+const ENLACE_GOOGLE = '';
+const enGoogle = typeof google !== 'undefined' && !!google.script;
+const conectado = enGoogle || !!ENLACE_GOOGLE;
+function llamarEnlace(funcion, dato) {
+  return fetch(ENLACE_GOOGLE.trim(), { method: 'POST', body: JSON.stringify({ funcion, dato }) })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+}
+let info, mes, dia = '', hora = '', enviando = false;
+const ocupadosPrueba = {}; // solo para la vista de prueba
+
+// Conexión con Google. Fuera de Google funciona como vista de prueba.
+function servidor(funcion, dato) {
+  if (enGoogle) {
+    return new Promise((ok, error) =>
+      google.script.run.withSuccessHandler(ok).withFailureHandler(error)[funcion](dato));
+  }
+  if (ENLACE_GOOGLE) return llamarEnlace(funcion, dato);
+  if (funcion === 'crearReserva') {
+    const lista = ocupadosPrueba[dato.fecha] || (ocupadosPrueba[dato.fecha] = []);
+    if (lista.includes(dato.hora)) return Promise.resolve({ ok: false, mensaje: 'Ese turno ya está reservado.' });
+    lista.push(dato.hora);
+    return Promise.resolve({ ok: true });
+  }
+  const f = new Date();
+  const iso = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const respuesta = {
+    negocio: 'Limpieza y Mantenimiento de Aire', whatsapp: '',
+    horarios: [{inicio:'08:00',fin:'10:00'},{inicio:'11:30',fin:'13:30'},{inicio:'15:00',fin:'17:00'}],
+    servicios: ['Limpieza de aire','Mantenimiento','Limpieza y mantenimiento','Otro'],
+    hoy: iso(f), limite: iso(new Date(+f + 365 * 864e5)), dias: {}, reservados: ocupadosPrueba
+  };
+  const minimo = f.getHours() * 60 + f.getMinutes() + 120; // 2 horas de anticipación
+  Object.keys(ocupadosPrueba).concat(respuesta.hoy).forEach(fecha => {
+    respuesta.dias[fecha] = respuesta.horarios.map(s => s.inicio).filter(h =>
+      !(ocupadosPrueba[fecha] || []).includes(h) &&
+      (fecha !== respuesta.hoy || Number(h.slice(0, 2)) * 60 + Number(h.slice(3)) >= minimo));
+  });
+  return Promise.resolve(respuesta);
+}
+
+const fechaUTC = iso => new Date(iso + 'T12:00:00Z');
+const texto = (iso, opciones) => fechaUTC(iso).toLocaleDateString('es-EC', Object.assign({ timeZone: 'UTC' }, opciones));
+const largo = iso => texto(iso, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const esDomingo = iso => fechaUTC(iso).getUTCDay() === 0;
+
+function libres(iso) {
+  if (iso < info.hoy || iso > info.limite || esDomingo(iso)) return [];
+  return info.dias[iso] || info.horarios.map(s => s.inicio);
+}
+
+function pintarCalendario() {
+  const [a, m] = mes.split('-').map(Number);
+  $('titulo').textContent = texto(mes + '-01', { month: 'long', year: 'numeric' });
+  $('ant').disabled = mes <= info.hoy.slice(0, 7);
+  $('sig').disabled = mes >= info.limite.slice(0, 7);
+  const c = $('calendario');
+  c.textContent = '';
+  ['Lu','Ma','Mi','Ju','Vi','Sá','Do'].forEach(n => {
+    const s = document.createElement('span'); s.textContent = n; c.appendChild(s);
+  });
+  const vacios = (new Date(Date.UTC(a, m - 1, 1)).getUTCDay() + 6) % 7;
+  for (let i = 0; i < vacios; i++) c.appendChild(document.createElement('i'));
+  const total = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  for (let d = 1; d <= total; d++) {
+    const iso = mes + '-' + String(d).padStart(2, '0');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'dia'; b.textContent = d; b.dataset.fecha = iso;
+    const abierto = iso >= info.hoy && iso <= info.limite && !esDomingo(iso);
+    const disponible = libres(iso).length > 0;
+    b.disabled = !disponible;
+    if (abierto && !disponible) { b.classList.add('lleno'); b.title = 'Sin cupo'; }
+    if (iso === dia) b.classList.add('elegido');
+    b.onclick = () => { dia = iso; hora = ''; $('aviso').textContent = ''; pintarCalendario(); pintarTurnos(); };
+    c.appendChild(b);
+  }
+}
+
+function pintarTurnos() {
+  const t = $('turnos');
+  t.textContent = '';
+  if (!dia) { $('resumen').textContent = 'Primero elija un día.'; return; }
+  const disp = libres(dia);
+  $('resumen').textContent = largo(dia) + ' · ' + (disp.length === 1 ? '1 cupo libre' : disp.length + ' cupos libres');
+  info.horarios.forEach(s => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'turno' + (hora === s.inicio ? ' elegido' : '');
+    b.disabled = !disp.includes(s.inicio);
+    const x = document.createElement('span'); x.textContent = s.inicio + ' a ' + s.fin;
+    const y = document.createElement('span'); y.textContent = !b.disabled ? 'Libre'
+      : (info.reservados[dia] || []).includes(s.inicio) ? 'Reservado' : 'No disponible';
+    b.append(x, y);
+    b.onclick = () => { hora = s.inicio; $('aviso').textContent = ''; pintarTurnos(); };
+    t.appendChild(b);
+  });
+}
+
+async function cargar(automatico) {
+  const nuevo = await servidor('obtenerDisponibilidad');
+  if (automatico && (enviando || !$('listo').hidden)) return;
+  if (!nuevo.horarios) throw new Error('sin datos');
+  info = nuevo;
+  $('negocio').textContent = info.negocio;
+  if (!mes) mes = info.hoy.slice(0, 7);
+  if (!$('servicio').options.length) info.servicios.forEach(s => $('servicio').add(new Option(s, s)));
+  if (hora && !libres(dia).includes(hora)) {
+    hora = '';
+    $('aviso').textContent = 'La hora que eligió ya no está disponible. Elija otra.';
+  }
+  pintarCalendario(); pintarTurnos();
+  $('actualizado').textContent = 'Actualizado: ' +
+    new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  $('cargando').hidden = true;
+  const activa = info.activa !== false;
+  $('formulario').hidden = !activa || !$('listo').hidden;
+  $('cerrado').hidden = activa || !$('listo').hidden;
+  $('escribir').hidden = !info.whatsapp;
+  $('escribir').href = 'https://wa.me/' + info.whatsapp;
+}
+
+function moverMes(n) {
+  const [a, m] = mes.split('-').map(Number);
+  mes = new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7);
+  pintarCalendario();
+}
+$('ant').onclick = () => moverMes(-1);
+$('sig').onclick = () => moverMes(1);
+
+$('formulario').onsubmit = async e => {
+  e.preventDefault();
+  const d = {};
+  ['nombre','telefono','direccion','servicio','detalle','web'].forEach(k => d[k] = $(k).value.trim());
+  d.fecha = dia; d.hora = hora;
+  const digitos = d.telefono.replace(/\D/g, '').length;
+  const falta = !dia ? 'Elija un día.' : !hora ? 'Elija una hora.'
+    : d.nombre.length < 3 ? 'Escriba su nombre.'
+    : digitos < 7 || digitos > 15 ? 'Escriba un teléfono válido.'
+    : d.direccion.length < 5 ? 'Escriba la dirección del servicio.'
+    : d.servicio === 'Otro' && !d.detalle ? 'Escriba qué servicio desea.' : '';
+  $('aviso').textContent = falta;
+  if (falta) return;
+  enviando = true;
+  $('boton').disabled = true; $('boton').textContent = 'Reservando…';
+  try {
+    const r = await servidor('crearReserva', d);
+    if (!r.ok) { await cargar(); $('aviso').textContent = r.mensaje; return; }
+    const turno = info.horarios.find(s => s.inicio === d.hora);
+    const msg = `${d.nombre}, su ${d.servicio === 'Otro' ? 'servicio' : d.servicio.toLowerCase()} quedó para el ${largo(d.fecha)}, de ${turno.inicio} a ${turno.fin}.`;
+    $('confirmacion').textContent = conectado ? msg : 'PRUEBA (no se envió a nadie): ' + msg;
+    $('whatsapp').hidden = !info.whatsapp;
+    $('whatsapp').href = 'https://wa.me/' + info.whatsapp + '?text=' + encodeURIComponent(
+      `Hola, hice una reserva.\nNombre: ${d.nombre}\nFecha: ${largo(d.fecha)}\nHora: ${turno.inicio} a ${turno.fin}\nServicio: ${d.servicio}\nDirección: ${d.direccion}\nDetalle: ${d.detalle || '-'}`);
+    $('formulario').hidden = true; $('listo').hidden = false;
+    window.scrollTo(0, 0);
+  } catch (err) {
+    $('aviso').textContent = 'No pudimos confirmar la reserva. Revise su internet o contáctenos antes de intentar otra vez.';
+  } finally {
+    enviando = false;
+    $('boton').disabled = false; $('boton').textContent = 'Reservar servicio';
+  }
+};
+
+$('otra').onclick = async () => {
+  $('listo').hidden = true; $('cargando').hidden = false;
+  $('detalle').value = ''; dia = ''; hora = '';
+  try { await cargar(); }
+  catch (e) { $('cargando').textContent = 'No se pudo cargar. Actualice la página.'; }
+};
+
+// Actualiza los horarios cada 30 segundos y al volver a la página.
+function actualizarSolo() {
+  if (info && !document.hidden && !enviando && $('listo').hidden) cargar(true).catch(() => {});
+}
+setInterval(actualizarSolo, 30000);
+document.addEventListener('visibilitychange', actualizarSolo);
+
+$('prueba').hidden = conectado;
+cargar().catch(() => $('cargando').textContent = 'No se pudo cargar la agenda. Actualice la página.');
+</script>
+</body>
+</html>
