@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi Agenda</title>
+<style>
+  :root{--azul:#0b6e99;--oscuro:#0d2a3a;--fondo:#eef6f9;--borde:#c9dde6;--gris:#5b7380;--verde:#126b3a;--rojo:#a52a2a}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;background:var(--fondo);color:var(--oscuro)}
+  header{background:var(--oscuro);color:#fff;padding:18px 16px;text-align:center}
+  header h1{margin:0;font-size:1.3rem}
+  main{max-width:520px;margin:0 auto;padding:16px}
+  section,.cita{background:#fff;border:1px solid var(--borde);border-radius:14px;padding:14px;margin-bottom:12px}
+  h2{font-size:1.05rem;margin:0 0 10px}
+  h3{font-size:.95rem;margin:18px 0 8px;text-transform:none}
+  input{width:100%;font-size:16px;padding:12px;border:1px solid var(--borde);border-radius:9px}
+  button,.enlace{font:inherit;font-weight:700;border:0;border-radius:9px;padding:12px;cursor:pointer;background:var(--azul);color:#fff;text-align:center;text-decoration:none}
+  button:disabled{opacity:.6}
+  .ancho{width:100%;margin-top:10px}
+  .verde{background:var(--verde)}.rojo{background:var(--rojo)}
+  .claro{background:#e3eef3;color:var(--oscuro)}
+  #interruptor{font-size:1.05rem;padding:16px}
+  .fila{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:10px}
+  .dos{grid-template-columns:1fr 1fr}
+  .cita p{margin:4px 0;overflow-wrap:anywhere}
+  .hora{display:flex;justify-content:space-between;font-weight:700;font-size:1.1rem}
+  .hora span:last-child{font-size:.8rem;color:var(--gris)}
+  .nota{font-size:.82rem;color:var(--gris);margin:8px 0}
+  .aviso{color:var(--rojo);font-weight:600;margin:8px 0}
+  #prueba{background:#fff3cd;padding:10px;text-align:center;font-size:.85rem}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="prueba" hidden><strong>VISTA DE PRUEBA</strong> con datos de ejemplo. Clave: cualquiera.</div>
+<header><h1>Mi Agenda</h1></header>
+<main>
+  <form id="entrada">
+    <section>
+      <h2>Ingrese su clave</h2>
+      <input id="clave" type="password" autocomplete="current-password" aria-label="Clave">
+      <button class="ancho" id="entrar">Entrar</button>
+    </section>
+  </form>
+  <p class="aviso" id="aviso" role="alert"></p>
+  <div id="panel" hidden>
+    <section>
+      <h2 id="estado"></h2>
+      <button class="ancho" id="interruptor" type="button"></button>
+    </section>
+    <section>
+      <h2>Cerrar un día</h2>
+      <input id="fecha" type="date" aria-label="Día a cerrar">
+      <button class="ancho claro" id="cerrarDia" type="button">Cerrar este día</button>
+      <div id="bloqueos"></div>
+    </section>
+    <h2 id="total"></h2>
+    <div id="lista"></div>
+    <p class="nota" id="actualizado"></p>
+    <button class="ancho claro" id="salir" type="button">Salir</button>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+// Si publica en GitHub, pegue entre las comillas su enlace de Google (termina en /exec).
+const ENLACE_GOOGLE = '';
+const enGoogle = typeof google !== 'undefined' && !!google.script;
+const conectado = enGoogle || !!ENLACE_GOOGLE;
+function llamarEnlace(funcion, dato) {
+  return fetch(ENLACE_GOOGLE.trim(), { method: 'POST', body: JSON.stringify({ funcion, dato }) })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+}
+let clave = '', info = null, pendientes = 0, armado = null, cola = Promise.resolve();
+
+const memoria = {
+  leer() { try { return localStorage.getItem('clavePanel') || ''; } catch (e) { return ''; } },
+  guardar(v) { try { localStorage.setItem('clavePanel', v); } catch (e) {} },
+  borrar() { try { localStorage.removeItem('clavePanel'); } catch (e) {} }
+};
+
+const iso = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+let prueba;
+function servidor(p) {
+  if (enGoogle) {
+    return new Promise((ok, error) =>
+      google.script.run.withSuccessHandler(ok).withFailureHandler(error).admin(p));
+  }
+  if (ENLACE_GOOGLE) return llamarEnlace('admin', p);
+  if (!prueba) {
+    const hoy = iso(new Date());
+    prueba = { ok: true, activa: true, hoy: hoy, bloqueos: [], reservas: [
+      { fila: 2, fecha: hoy, hora: '15:00', nombre: 'Cliente de ejemplo', telefono: '0990000000',
+        direccion: 'Calle de ejemplo 123', servicio: 'Limpieza de aire', detalle: 'Un aire no enfría', estado: 'Confirmada' }] };
+  }
+  if (p.accion === 'encender') prueba.activa = p.activa;
+  if (p.accion === 'bloquear') {
+    prueba.bloqueos = prueba.bloqueos.filter(f => f !== p.fecha).concat(p.bloquear ? [p.fecha] : []).sort();
+  }
+  if (p.accion === 'estado') {
+    if (p.estado === 'Cancelada') prueba.reservas = prueba.reservas.filter(r => r.fila !== p.fila);
+    else prueba.reservas.forEach(r => { if (r.fila === p.fila) r.estado = p.estado; });
+  }
+  return Promise.resolve(JSON.parse(JSON.stringify(prueba)));
+}
+
+const largo = f => new Date(f + 'T12:00:00Z').toLocaleDateString('es-EC',
+  { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+
+function crear(etiqueta, texto, clase) {
+  const e = document.createElement(etiqueta);
+  if (texto) e.textContent = texto;
+  if (clase) e.className = clase;
+  return e;
+}
+
+// Pide un segundo toque antes de hacer cambios delicados.
+function desarmar() {
+  if (armado) { armado.boton.textContent = armado.texto; armado = null; }
+}
+function confirmar(boton, accion) {
+  boton.onclick = () => {
+    if (armado && armado.boton === boton) { desarmar(); accion(); return; }
+    desarmar();
+    const mio = armado = { boton: boton, texto: boton.textContent };
+    boton.textContent = '¿Seguro? Toque otra vez';
+    setTimeout(() => { if (armado === mio) desarmar(); }, 4000);
+  };
+}
+
+function enlace(texto, url, clase) {
+  const a = crear('a', texto, 'enlace ' + (clase || 'claro'));
+  a.href = url; a.target = '_blank'; a.rel = 'noopener';
+  return a;
+}
+
+function pintar() {
+  desarmar();
+  $('estado').textContent = info.activa ? '🟢 Agenda ENCENDIDA' : '🔴 Agenda APAGADA';
+  const i = $('interruptor');
+  i.textContent = info.activa ? 'Apagar agenda' : 'Encender agenda';
+  i.className = 'ancho ' + (info.activa ? 'rojo' : 'verde');
+  const nuevo = !info.activa;
+  confirmar(i, () => pedir({ accion: 'encender', activa: nuevo }));
+
+  $('fecha').min = info.hoy;
+  const b = $('bloqueos'); b.textContent = '';
+  info.bloqueos.forEach(f => {
+    const x = crear('button', 'Abrir ' + largo(f), 'ancho claro');
+    x.type = 'button';
+    confirmar(x, () => pedir({ accion: 'bloquear', fecha: f, bloquear: false }));
+    b.appendChild(x);
+  });
+
+  $('total').textContent = 'Reservas desde hoy: ' + info.reservas.length;
+  const l = $('lista'); l.textContent = '';
+  let anterior = '';
+  info.reservas.forEach(r => {
+    if (r.fecha !== anterior) {
+      anterior = r.fecha;
+      l.appendChild(crear('h3', (r.fecha === info.hoy ? 'HOY · ' : '') + largo(r.fecha)));
+    }
+    const c = crear('article', '', 'cita');
+    const h = crear('div', '', 'hora');
+    h.append(crear('span', r.hora || 'Sin hora'), crear('span', r.estado));
+    c.append(h, crear('p', r.nombre + ' · ' + r.telefono), crear('p', r.direccion),
+             crear('p', r.servicio + (r.detalle ? ': ' + r.detalle : '')));
+    const digitos = r.telefono.replace(/\D/g, '');
+    const internacional = /^0\d{9}$/.test(digitos) ? '593' + digitos.slice(1) : digitos;
+    const contacto = crear('div', '', 'fila');
+    contacto.append(enlace('Llamar', 'tel:' + digitos), enlace('WhatsApp', 'https://wa.me/' + internacional, 'verde'),
+      enlace('Mapa', 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(r.direccion)));
+    const acciones = crear('div', '', 'fila dos');
+    [['Atendida', '✔ Atendida', ''], ['Cancelada', 'Cancelar', 'rojo']].forEach(([estado, texto, clase]) => {
+      const x = crear('button', texto, clase);
+      x.type = 'button';
+      x.disabled = r.estado === 'Atendida';
+      confirmar(x, () => pedir({ accion: 'estado', estado: estado, fila: r.fila,
+        fecha: r.fecha, hora: r.hora, telefono: r.telefono }));
+      acciones.appendChild(x);
+    });
+    c.append(contacto, acciones);
+    l.appendChild(c);
+  });
+  $('actualizado').textContent = 'Actualizado: ' +
+    new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+}
+
+function salir(mensaje) {
+  clave = ''; info = null; memoria.borrar();
+  $('panel').hidden = true; $('entrada').hidden = false; $('clave').value = '';
+  $('aviso').textContent = mensaje || '';
+}
+
+// Las solicitudes se hacen una por una para que ningún toque se pierda.
+function pedir(p, automatico) {
+  if (automatico && pendientes) return;
+  pendientes++;
+  cola = cola.then(() => ejecutar(p, automatico)).finally(() => pendientes--);
+}
+
+async function ejecutar(p, automatico) {
+  const usada = clave;
+  if (!usada) return;
+  if (!automatico) $('aviso').textContent = '';
+  try {
+    const r = await servidor(Object.assign({ clave: usada }, p));
+    if (usada !== clave) return;
+    if (r.sinAcceso) { salir(r.mensaje); return; }
+    if (!r.reservas) { $('aviso').textContent = r.mensaje; return; }
+    info = r;
+    memoria.guardar(clave);
+    $('entrada').hidden = true; $('panel').hidden = false;
+    if (!r.ok) $('aviso').textContent = r.mensaje;
+    if (!(automatico && armado)) pintar();
+  } catch (e) {
+    $('aviso').textContent = 'Sin conexión. Revise su internet e intente otra vez.';
+  }
+}
+
+$('entrada').onsubmit = e => { e.preventDefault(); clave = $('clave').value.trim(); if (clave) pedir({}); };
+$('salir').onclick = () => salir();
+confirmar($('cerrarDia'), () => {
+  if (!$('fecha').value) { $('aviso').textContent = 'Primero elija un día.'; return; }
+  pedir({ accion: 'bloquear', fecha: $('fecha').value, bloquear: true });
+});
+
+const actualizar = () => { if (clave && info && !document.hidden) pedir({}, true); };
+setInterval(actualizar, 30000);
+document.addEventListener('visibilitychange', actualizar);
+
+$('prueba').hidden = conectado;
+clave = memoria.leer();
+if (clave) pedir({});
+</script>
+</body>
+</html>
